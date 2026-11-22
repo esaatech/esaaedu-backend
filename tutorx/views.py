@@ -974,6 +974,17 @@ class TutorXLessonContentView(APIView):
                     explanation = first_q.get('explanation', '') or explanation
                     options = first_q.get('options', options)
                     correct_option_index = first_q.get('correctOptionIndex', correct_option_index)
+                elif event_type == 'assistant':
+                    # The editor writes the rich-text question onto `question` and may
+                    # still send the previous `prompt`. Prefer the edited question.
+                    if 'question' in ev:
+                        prompt = ev.get('question') or ''
+                    else:
+                        prompt = ev.get('prompt') or prompt
+                    teacher_context = ev.get('context')
+                    if teacher_context is None:
+                        teacher_context = ev.get('explanation', '')
+                    explanation = teacher_context if isinstance(teacher_context, str) else ''
 
                 InteractiveEvent.objects.create(
                     interactive_video=interactive_video_obj,

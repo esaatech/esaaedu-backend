@@ -15,6 +15,7 @@ if [[ "${SEED_FLAG}" == "true" || "${SEED_FLAG}" == "1" || "${SEED_FLAG}" == "ye
   python manage.py setup_study_coach_deck
   python manage.py setup_study_coach_grade
   python manage.py setup_tutorx_assignment_grade
+  python manage.py setup_teacher_assistant
   python manage.py setup_teacher_assignment_grade
   python manage.py setup_assessment_grade
   python manage.py setup_quiz_generate

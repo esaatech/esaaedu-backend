@@ -367,6 +367,7 @@ class InteractiveEvent(models.Model):
         ('yes_no', 'Yes / No'),
         ('true_false', 'True / False'),
         ('essay', 'Essay'),
+        ('assistant', 'Teacher assistant'),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -91,6 +91,7 @@ INSTALLED_APPS = [
     "ai",
     "portfolio",
     "tutorx",
+    "teacher_assistant.apps.TeacherAssistantConfig",
     "studycoach",
     "ai_service.apps.AiServiceConfig",
     "marketing",

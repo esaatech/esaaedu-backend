@@ -49,6 +49,7 @@ urlpatterns = [
     path("api/home/", include('home.urls')),
     path("api/portfolio/", include('portfolio.urls')),
     path("api/tutorx/", include('tutorx.urls')),
+    path("api/teacher-assistant/", include("teacher_assistant.urls")),
     path(
         "api/internal/tutorx/grade-submission/",
         TutorXGradeSubmissionTaskView.as_view(),
