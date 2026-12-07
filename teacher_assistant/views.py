@@ -50,14 +50,20 @@ def _assistant_event(lesson, event_id):
         video = lesson.interactive_video
     except InteractiveVideo.DoesNotExist:
         return None
-    return (
-        InteractiveEvent.objects.filter(
-            interactive_video=video,
-            id=event_id,
-            event_type="assistant",
-        )
-        .first()
+    events = InteractiveEvent.objects.filter(
+        interactive_video=video,
+        event_type="assistant",
     )
+    if event_id:
+        match = events.filter(id=event_id).first()
+        if match is not None:
+            return match
+    # A resave used to mint a new id, so an open lesson can still be holding the old one.
+    # With a single stop on the video, that stop is the one the student is answering.
+    rows = list(events[:2])
+    if len(rows) == 1:
+        return rows[0]
+    return None
 
 
 class TeacherAssistantTurnView(APIView):

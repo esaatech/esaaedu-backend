@@ -179,6 +179,8 @@ class LessonChatRequestSerializer(serializers.Serializer):
 
 
 class InteractiveEventSerializer(serializers.ModelSerializer):
+    timestamp_seconds = serializers.FloatField()
+
     class Meta:
         model = InteractiveEvent
         fields = [

@@ -379,7 +379,7 @@ class InteractiveEvent(models.Model):
     )
 
     event_type = models.CharField(max_length=20, choices=EVENT_TYPES)
-    timestamp_seconds = models.PositiveIntegerField()
+    timestamp_seconds = models.DecimalField(max_digits=8, decimal_places=3)
     title = models.CharField(max_length=255, blank=True)
 
     # Generic content fields (BlockNote JSON strings)

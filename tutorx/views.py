@@ -6,6 +6,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.shortcuts import get_object_or_404
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.db import transaction
 from django.db.models import F
 import logging
@@ -62,6 +63,29 @@ from courses.hls_utils import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def event_timestamp_seconds(ev) -> Decimal:
+    """Seconds with millisecond precision. Missing or invalid values become 0."""
+    raw = ev.get('timestampSeconds')
+    if raw is None or raw == '':
+        raw = ev.get('timestamp_seconds', 0)
+    try:
+        value = Decimal(str(raw))
+    except (InvalidOperation, TypeError, ValueError):
+        value = Decimal('0')
+    if value < 0:
+        value = Decimal('0')
+    return value.quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+
+
+def event_primary_key(ev):
+    """Keep the id the editor already showed, so a later chat can find this stop."""
+    raw = ev.get('id')
+    try:
+        return uuid.UUID(str(raw))
+    except (ValueError, TypeError, AttributeError):
+        return uuid.uuid4()
 
 # Placeholder prefix for pending images in multipart save (frontend sends __pending__<blockId>)
 PENDING_IMAGE_PREFIX = "__pending__"
@@ -987,9 +1011,10 @@ class TutorXLessonContentView(APIView):
                     explanation = teacher_context if isinstance(teacher_context, str) else ''
 
                 InteractiveEvent.objects.create(
+                    id=event_primary_key(ev),
                     interactive_video=interactive_video_obj,
                     event_type=event_type,
-                    timestamp_seconds=ev.get('timestampSeconds') or ev.get('timestamp_seconds', 0),
+                    timestamp_seconds=event_timestamp_seconds(ev),
                     title=ev.get('title', ''),
                     prompt=prompt,
                     explanation=explanation,
@@ -1389,9 +1414,10 @@ class TutorXLessonEventsView(APIView):
                     'correctOptionIndex', first_q.get('correct_option_index')
                 )
             InteractiveEvent.objects.create(
+                id=event_primary_key(ev),
                 interactive_video=interactive_video_obj,
                 event_type=event_type,
-                timestamp_seconds=ev.get('timestampSeconds') or ev.get('timestamp_seconds', 0),
+                timestamp_seconds=event_timestamp_seconds(ev),
                 title=ev.get('title', ''),
                 prompt=prompt,
                 explanation=explanation,
