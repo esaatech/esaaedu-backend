@@ -79,6 +79,22 @@ def event_timestamp_seconds(ev) -> Decimal:
     return value.quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
 
 
+def event_resume_at_seconds(ev):
+    """Optional Continue seek time. Missing or invalid values stay unset."""
+    raw = ev.get('resumeAtSeconds')
+    if raw is None or raw == '':
+        raw = ev.get('resume_at_seconds')
+    if raw is None or raw == '':
+        return None
+    try:
+        value = Decimal(str(raw))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if value < 0:
+        return None
+    return value.quantize(Decimal('0.001'), rounding=ROUND_HALF_UP)
+
+
 def event_primary_key(ev):
     """Keep the id the editor already showed, so a later chat can find this stop."""
     raw = ev.get('id')
@@ -1015,6 +1031,7 @@ class TutorXLessonContentView(APIView):
                     interactive_video=interactive_video_obj,
                     event_type=event_type,
                     timestamp_seconds=event_timestamp_seconds(ev),
+                    resume_at_seconds=event_resume_at_seconds(ev),
                     title=ev.get('title', ''),
                     prompt=prompt,
                     explanation=explanation,
@@ -1418,6 +1435,7 @@ class TutorXLessonEventsView(APIView):
                 interactive_video=interactive_video_obj,
                 event_type=event_type,
                 timestamp_seconds=event_timestamp_seconds(ev),
+                resume_at_seconds=event_resume_at_seconds(ev),
                 title=ev.get('title', ''),
                 prompt=prompt,
                 explanation=explanation,

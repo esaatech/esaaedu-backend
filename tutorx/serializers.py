@@ -180,6 +180,7 @@ class LessonChatRequestSerializer(serializers.Serializer):
 
 class InteractiveEventSerializer(serializers.ModelSerializer):
     timestamp_seconds = serializers.FloatField()
+    resume_at_seconds = serializers.FloatField(required=False, allow_null=True)
 
     class Meta:
         model = InteractiveEvent
@@ -187,6 +188,7 @@ class InteractiveEventSerializer(serializers.ModelSerializer):
             'id',
             'event_type',
             'timestamp_seconds',
+            'resume_at_seconds',
             'title',
             'prompt',
             'explanation',
