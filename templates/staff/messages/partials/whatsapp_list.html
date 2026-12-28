@@ -1,0 +1,24 @@
+{% load i18n %}
+<section class="staff-msg-section" id="staff-msg-wa-section" aria-labelledby="staff-msg-wa-heading">
+  <h2 id="staff-msg-wa-heading" class="staff-msg-section-title">{% trans "WhatsApp contacts" %}</h2>
+  <p class="staff-msg-section-meta">
+    {% trans "One thread per parent phone (academy sender +1 431-301-0013), same idea as Admin queue for SMS. Select a row to open the thread on the right." %}
+  </p>
+  <h3 class="staff-msg-subheading">{% trans "Unread" %}</h3>
+  <div id="staff-msg-wa-unread-list" class="staff-msg-list" role="list"></div>
+  <p id="staff-msg-wa-unread-empty" class="staff-msg-quiet" hidden>{% trans "No unread WhatsApp threads." %}</p>
+  <h3 class="staff-msg-subheading">{% trans "Recent" %}</h3>
+  <div id="staff-msg-wa-recent-list" class="staff-msg-list" role="list"></div>
+  <p id="staff-msg-wa-recent-empty" class="staff-msg-quiet">
+    {% trans "No WhatsApp threads yet. They appear here after inbound hits /api/webhooks/twilio/whatsapp/ (not the SMS webhook)." %}
+  </p>
+  <div class="staff-msg-wa-settings" style="margin-top:16px;padding-top:12px;border-top:1px solid #eee;">
+    <div class="staff-msg-subheading">{% trans "Global default (all contacts)" %}</div>
+    <div class="staff-msg-radio-group" id="staff-msg-wa-global-handler">
+      <label><input type="radio" name="wa-global-mode" value="muse" /> {% trans "Muse" %}</label>
+      <label><input type="radio" name="wa-global-mode" value="backend_agent" /> {% trans "Agent" %}</label>
+      <label><input type="radio" name="wa-global-mode" value="manual" /> {% trans "Manual" %}</label>
+    </div>
+    <p id="staff-msg-wa-settings-status" class="staff-msg-status" role="status"></p>
+  </div>
+</section>

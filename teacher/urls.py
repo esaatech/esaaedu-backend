@@ -4,6 +4,7 @@ from communication.views import (
     TeacherSmsInboundMarkReadView,
     TeacherSmsInboundUnreadCountView,
     TeacherSmsSendView,
+    TeacherWhatsappSendView,
     TeacherSmsUnreadCountView,
     TeacherStudentOutboundThreadMarkReadView,
     TeacherStudentOutboundThreadView,
@@ -151,6 +152,7 @@ urlpatterns = [
     # Messaging URLs (templates + SMS; conversations below)
     path('message-templates/', TeacherMessageTemplateListView.as_view(), name='teacher_message_templates'),
     path('sms/send/', TeacherSmsSendView.as_view(), name='teacher_sms_send'),
+    path('whatsapp/send/', TeacherWhatsappSendView.as_view(), name='teacher_whatsapp_send'),
     path(
         'sms/unread-count/',
         TeacherSmsUnreadCountView.as_view(),

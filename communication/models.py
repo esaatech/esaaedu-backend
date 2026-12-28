@@ -243,3 +243,230 @@ class MessageTemplate(models.Model):
             self.slug = candidate
         self.full_clean()
         return super().save(*args, **kwargs)
+
+
+class WhatsAppMessagingSettings(models.Model):
+    """Singleton: global WhatsApp handler default."""
+
+    class DefaultHandlerMode(models.TextChoices):
+        MUSE = "muse", "Muse"
+        BACKEND_AGENT = "backend_agent", "Agent"
+        MANUAL = "manual", "Manual"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    default_handler_mode = models.CharField(
+        max_length=20,
+        choices=DefaultHandlerMode.choices,
+        default=DefaultHandlerMode.MUSE,
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "whatsapp_messaging_settings"
+        verbose_name = "WhatsApp messaging settings"
+
+    @classmethod
+    def get_solo(cls):
+        row = cls.objects.first()
+        if row:
+            return row
+        return cls.objects.create()
+
+    def __str__(self):
+        return f"WhatsApp settings (default={self.default_handler_mode})"
+
+
+class WhatsAppConversation(models.Model):
+    """One thread per parent WhatsApp number (academy sender)."""
+
+    class HandlerModeOverride(models.TextChoices):
+        MUSE = "muse", "Muse"
+        BACKEND_AGENT = "backend_agent", "Agent"
+        MANUAL = "manual", "Manual"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        NEEDS_HUMAN = "needs_human", "Needs human"
+        CLOSED = "closed", "Closed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    parent_phone_e164 = models.CharField(max_length=20, db_index=True, unique=True)
+    profile_name = models.CharField(max_length=120, blank=True, default="")
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="whatsapp_conversations",
+        limit_choices_to={"role": "student"},
+    )
+    handler_mode_override = models.CharField(
+        max_length=20,
+        choices=HandlerModeOverride.choices,
+        blank=True,
+        default="",
+        help_text="Empty = use global default.",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.OPEN,
+    )
+    escalation_note = models.TextField(blank=True, default="")
+    last_inbound_at = models.DateTimeField(null=True, blank=True)
+    last_outbound_at = models.DateTimeField(null=True, blank=True)
+    opted_out_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "whatsapp_conversations"
+        ordering = ["-last_inbound_at", "-created_at"]
+
+    def __str__(self):
+        return f"WhatsApp {self.parent_phone_e164}"
+
+
+class WhatsAppHandlerModeAudit(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    conversation = models.ForeignKey(
+        WhatsAppConversation,
+        on_delete=models.CASCADE,
+        related_name="handler_mode_audits",
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    from_mode = models.CharField(max_length=40, blank=True, default="")
+    to_mode = models.CharField(max_length=40, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "whatsapp_handler_mode_audits"
+        ordering = ["-created_at"]
+
+
+class WhatsAppMessage(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    conversation = models.ForeignKey(
+        WhatsAppConversation,
+        on_delete=models.CASCADE,
+        related_name="messages",
+    )
+
+    class Direction(models.TextChoices):
+        INBOUND = "inbound", "Inbound"
+        OUTBOUND = "outbound", "Outbound"
+
+    class SentBy(models.TextChoices):
+        PARENT = "parent", "Parent"
+        MUSE = "muse", "Muse"
+        BACKEND_AGENT = "backend_agent", "Backend agent"
+        HUMAN = "human", "Human"
+        TEACHER = "teacher", "Teacher"
+        SYSTEM = "system", "System"
+
+    class DeliveryStatus(models.TextChoices):
+        RECEIVED = "received", "Received"
+        QUEUED = "queued", "Queued"
+        SENT = "sent", "Sent"
+        DELIVERED = "delivered", "Delivered"
+        READ = "read", "Read"
+        FAILED = "failed", "Failed"
+        UNDELIVERED = "undelivered", "Undelivered"
+
+    direction = models.CharField(max_length=10, choices=Direction.choices)
+    twilio_message_sid = models.CharField(max_length=34, unique=True, null=True, blank=True)
+    body = models.TextField(blank=True, default="")
+    media = models.JSONField(default=list, blank=True)
+    sent_by = models.CharField(max_length=20, choices=SentBy.choices, blank=True, default="")
+    status = models.CharField(
+        max_length=20,
+        choices=DeliveryStatus.choices,
+        default=DeliveryStatus.RECEIVED,
+    )
+    error_code = models.CharField(max_length=32, blank=True, default="")
+    error_message = models.CharField(max_length=500, blank=True, default="")
+    template_name = models.CharField(max_length=80, blank=True, default="")
+    read_at = models.DateTimeField(null=True, blank=True)
+    handled_at = models.DateTimeField(null=True, blank=True)
+    handled_by = models.CharField(max_length=20, blank=True, default="")
+    claimed_by = models.CharField(max_length=20, blank=True, default="")
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    in_reply_to = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="replies",
+    )
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="whatsapp_messages_sent",
+        limit_choices_to={"role": "teacher"},
+    )
+    course = models.ForeignKey(
+        "courses.Course",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="whatsapp_messages",
+    )
+    course_class = models.ForeignKey(
+        "courses.Class",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="whatsapp_messages",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "whatsapp_messages"
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["conversation", "created_at"], name="wa_msg_conv_created_idx"),
+            models.Index(
+                fields=["direction", "handled_at", "claimed_at"],
+                name="wa_msg_pending_idx",
+            ),
+        ]
+
+
+class WhatsAppContentTemplate(models.Model):
+    """Registry: template_name → Twilio Content SID (Meta-approved)."""
+
+    name = models.SlugField(max_length=80, unique=True)
+    content_sid = models.CharField(max_length=34)
+    variables = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='Ordered variable names for ContentVariables, e.g. ["1","2"].',
+    )
+    label = models.CharField(max_length=200, blank=True, default="")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "whatsapp_content_templates"
+
+    def __str__(self):
+        return self.name
+
+
+class WhatsAppBridgeIdempotency(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    idempotency_key = models.CharField(max_length=128)
+    conversation = models.ForeignKey(WhatsAppConversation, on_delete=models.CASCADE)
+    response_payload = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "whatsapp_bridge_idempotency"
+        unique_together = [["idempotency_key", "conversation"]]

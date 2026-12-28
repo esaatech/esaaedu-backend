@@ -1,12 +1,12 @@
 {% extends "admin/base_site.html" %}
 {% load i18n %}
 
-{% block title %}{% trans "Staff SMS inbox" %} | {{ block.super }}{% endblock %}
+{% block title %}{% trans "Staff messaging inbox" %} | {{ block.super }}{% endblock %}
 
 {% block breadcrumbs %}
 <div class="breadcrumbs">
   <a href="{% url 'admin:index' %}">{% trans "Home" %}</a>
-  &rsaquo; {% trans "Staff SMS inbox" %}
+  &rsaquo; {% trans "Staff messaging inbox" %}
 </div>
 {% endblock %}
 
@@ -16,14 +16,27 @@
   :root {
     --sm-primary: #0c4b33;
     --sm-secondary: #417690;
-    --sm-muted: #666;
+    --sm-muted: #4a5568;
+    --sm-muted-on-dark: #c5d0dc;
+    --sm-heading-on-dark: #f1f5f9;
+    --sm-text-on-panel: #1e293b;
     --sm-line: #dce6eb;
     --sm-bg: #fff;
   }
   .staff-msg-wrap { max-width: 1400px; padding: 10px 0 24px; }
   .staff-msg-head { margin-bottom: 16px; }
-  .staff-msg-title { margin: 0 0 6px; font-size: 22px; color: #333; }
-  .staff-msg-lead { margin: 0; color: var(--sm-muted); font-size: 13px; max-width: 720px; }
+  .staff-msg-head .staff-msg-title {
+    margin: 0 0 6px;
+    font-size: 22px;
+    color: var(--sm-heading-on-dark);
+  }
+  .staff-msg-head .staff-msg-lead {
+    margin: 0;
+    color: var(--sm-muted-on-dark);
+    font-size: 13px;
+    max-width: 720px;
+    line-height: 1.45;
+  }
   .staff-msg-grid {
     display: grid;
     grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.1fr);
@@ -32,6 +45,14 @@
   }
   @media (max-width: 960px) {
     .staff-msg-grid { grid-template-columns: 1fr; }
+  }
+  .staff-msg-master,
+  .staff-msg-detail-wrap {
+    color: var(--sm-text-on-panel);
+  }
+  .staff-msg-master label,
+  .staff-msg-detail-wrap label {
+    color: var(--sm-text-on-panel);
   }
   .staff-msg-master {
     border: 1px solid var(--sm-line);
@@ -85,10 +106,74 @@
   .staff-msg-row-preview { color: var(--sm-muted); margin-top: 2px; }
   .staff-msg-row-meta { font-size: 10px; color: #999; margin-top: 4px; }
   .staff-msg-quiet { color: var(--sm-muted); font-size: 13px; margin: 0; }
-  .staff-msg-label { display: block; font-size: 11px; font-weight: 700; margin: 8px 0 4px; color: #444; }
+  .staff-msg-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    margin: 8px 0 4px;
+    color: #334155;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .staff-msg-radio-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    margin-top: 6px;
+  }
+  .staff-msg-radio-group label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--sm-text-on-panel) !important;
+    cursor: pointer;
+  }
+  .staff-msg-radio-group input[type="radio"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    flex-shrink: 0;
+    accent-color: var(--sm-primary);
+    appearance: auto !important;
+    -webkit-appearance: radio !important;
+    opacity: 1 !important;
+    position: static !important;
+  }
+  .staff-msg-radio-group label.is-checked {
+    background: #dcf4e8;
+    border-radius: 6px;
+    padding: 5px 10px;
+    box-shadow: inset 0 0 0 2px #0c4b33;
+  }
+  .staff-msg-wa-handler {
+    margin: 0 0 14px;
+    padding: 12px;
+    border: 1px solid #94c9b4;
+    border-radius: 8px;
+    background: #f3fbf7;
+    color: var(--sm-text-on-panel);
+    display: none;
+  }
+  .staff-msg-wa-handler.is-visible {
+    display: block !important;
+  }
+  .staff-msg-wa-handler-lead {
+    color: #475569 !important;
+    font-size: 12px;
+    line-height: 1.4;
+  }
   .staff-msg-input, .staff-msg-textarea {
     width: 100%; max-width: 100%; box-sizing: border-box;
     padding: 8px 10px; border: 1px solid var(--sm-line); border-radius: 6px; font-size: 13px;
+    background: #fff;
+    color: var(--sm-text-on-panel);
+  }
+  .staff-msg-input::placeholder,
+  .staff-msg-textarea::placeholder {
+    color: #94a3b8;
+    opacity: 1;
   }
   .staff-msg-textarea { resize: vertical; min-height: 72px; }
   .staff-msg-button {
@@ -153,7 +238,8 @@
     font-weight: 600;
   }
   .staff-msg-row--delivery-issue { border-left: 3px solid #c0392b; }
-  .staff-msg-thread-dir { font-size: 10px; text-transform: uppercase; color: #888; margin-bottom: 4px; }
+  .staff-msg-thread-dir { font-size: 11px; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
+  .staff-msg-thread-body { color: #1e293b; }
   .staff-msg-status { font-size: 12px; margin-top: 8px; min-height: 1.2em; }
   .staff-msg-status.is-error { color: #c00; }
   .staff-msg-status.is-ok { color: var(--sm-primary); }
@@ -348,27 +434,64 @@
   .staff-msg-contact-row:hover { border-color: var(--sm-secondary); background: #f6f9fc; }
   .staff-msg-contact-name { font-weight: 700; color: #222; }
   .staff-msg-contact-meta { font-size: 11px; color: var(--sm-muted); margin-top: 2px; }
+  .staff-msg-channel-tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .staff-msg-channel-tab {
+    padding: 6px 14px;
+    border: 1px solid #64748b;
+    border-radius: 999px;
+    background: #334155;
+    color: #f1f5f9;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .staff-msg-channel-tab:hover:not(:disabled) {
+    background: #475569;
+    border-color: #94a3b8;
+  }
+  .staff-msg-channel-tab.is-active {
+    border-color: #0c4b33;
+    background: #e8f5f0;
+    color: #0c4b33;
+  }
+  .staff-msg-channel-tab:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  #staff-msg-page-root.staff-msg-channel-whatsapp .staff-msg-channel-sms { display: none; }
+  #staff-msg-page-root.staff-msg-channel-sms #staff-msg-wa-section { display: none !important; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div id="staff-msg-page-root" class="staff-msg-wrap"
+<div id="staff-msg-page-root" class="staff-msg-wrap staff-msg-channel-sms"
      data-api-base="/api/communication/staff/messages/"
+     data-wa-api-base="/api/communication/staff/whatsapp/"
      data-initial-log-id="{{ initial_log_id|default:''|escape }}"
-     data-initial-bucket="{{ initial_bucket|default:''|escape }}">
+     data-initial-bucket="{{ initial_bucket|default:''|escape }}"
+     data-initial-channel="{{ initial_channel|default:'sms'|escape }}"
+     data-initial-conversation="{{ initial_conversation_id|default:''|escape }}">
   {% csrf_token %}
   <header class="staff-msg-head">
-    <h1 class="staff-msg-title">{% trans "Staff SMS inbox" %}</h1>
+    <h1 class="staff-msg-title">{% trans "Staff messaging inbox" %}</h1>
     <p class="staff-msg-lead">
-      {% trans "Conversations are grouped by phone (one row per number). Unread threads are highlighted. Opening a row loads the full SMS thread and marks that inbound message read. Teacher list excludes numbers that still have unread admin-queue SMS." %}
+      {% trans "Switch channel below. SMS and WhatsApp are separate threads; opening a row loads the full thread and marks inbound messages read." %}
     </p>
+    <div class="staff-msg-channel-tabs" role="tablist">
+      <button type="button" class="staff-msg-channel-tab is-active" data-channel="sms" role="tab">SMS</button>
+      <button type="button" class="staff-msg-channel-tab" data-channel="whatsapp" role="tab">WhatsApp</button>
+      <button type="button" class="staff-msg-channel-tab" data-channel="email" role="tab" disabled title="{% trans 'Coming later' %}">Email</button>
+    </div>
   </header>
   <div class="staff-msg-grid">
     <div class="staff-msg-master">
+      {% include "staff/messages/partials/whatsapp_list.html" %}
+      <div class="staff-msg-channel-sms">
       {% include "staff/messages/partials/admin_unread_list.html" %}
       {% include "staff/messages/partials/teacher_unread_list.html" %}
       {% include "staff/messages/partials/delivery_issues_list.html" %}
       {% include "staff/messages/partials/user_search_compose.html" %}
+      </div>
     </div>
     <div class="staff-msg-detail-wrap">
       {% include "staff/messages/partials/detail_reply.html" %}
@@ -407,6 +530,11 @@
   const API_BASE = root.dataset.apiBase || '/api/communication/staff/messages/';
   const initialLogId = (root.dataset.initialLogId || '').trim();
   const initialBucket = (root.dataset.initialBucket || '').trim();
+  const WA_API_BASE = root.dataset.waApiBase || '/api/communication/staff/whatsapp/';
+  const initialChannel = (root.dataset.initialChannel || 'sms').trim();
+  const initialConversation = (root.dataset.initialConversation || '').trim();
+  let activeChannel = 'sms';
+  let selectedConversationId = null;
 
   function getCsrfToken() {
     const input = document.querySelector('[name=csrfmiddlewaretoken]');
@@ -451,6 +579,20 @@
   const contactsListRoot = document.getElementById('staff-msg-contacts-list-root');
   const contactsLoadingEl = document.getElementById('staff-msg-contacts-loading');
   const contactsLetterRail = document.getElementById('staff-msg-contacts-letter-rail');
+  const waSection = document.getElementById('staff-msg-wa-section');
+  const waUnreadList = document.getElementById('staff-msg-wa-unread-list');
+  const waRecentList = document.getElementById('staff-msg-wa-recent-list');
+  const waUnreadEmpty = document.getElementById('staff-msg-wa-unread-empty');
+  const waRecentEmpty = document.getElementById('staff-msg-wa-recent-empty');
+  const waHandlerBox = document.getElementById('staff-msg-wa-handler');
+  const waWindowHint = document.getElementById('staff-msg-wa-window-hint');
+  const replyLabel = document.getElementById('staff-msg-reply-label');
+  const channelTabs = document.querySelectorAll('.staff-msg-channel-tab[data-channel]');
+  const waSettingsStatus = document.getElementById('staff-msg-wa-settings-status');
+  const waHandlerHint = document.getElementById('staff-msg-wa-handler-hint');
+
+  let waGlobalDefaultMode = 'muse';
+  let currentWaConvOverride = '';
 
   let selectedLogId = null;
   let contactsSearchTimer = null;
@@ -561,6 +703,7 @@
     if (btnNewMessage) btnNewMessage.hidden = false;
     masterNewMessageBtns.forEach(function (b) { b.disabled = false; });
     if (threadFlow) threadFlow.hidden = false;
+    updateWaPerContactHandlerVisibility();
   }
 
   function showComposePanel() {
@@ -598,6 +741,7 @@
   }
 
   async function selectLog(logId, btn) {
+    if (activeChannel !== 'sms') return;
     selectedLogId = logId;
     highlightSelected(btn);
     showThreadPanel();
@@ -748,6 +892,275 @@
     }
   }
 
+  function normalizeWaMode(mode) {
+    const m = String(mode || '').toLowerCase();
+    if (m === 'agent') return 'backend_agent';
+    if (m === 'muse' || m === 'manual' || m === 'backend_agent') return m;
+    return waGlobalDefaultMode || 'muse';
+  }
+
+  function syncRadioGroup(containerSelector, groupName, selectedMode) {
+    const mode = normalizeWaMode(selectedMode);
+    const container = document.querySelector(containerSelector);
+    if (!container) return;
+    container.querySelectorAll('input[name="' + groupName + '"]').forEach((el) => {
+      const on = el.value === mode;
+      el.checked = on;
+      const lab = el.closest('label');
+      if (lab) lab.classList.toggle('is-checked', on);
+    });
+  }
+
+  function bindWaGlobalHandler() {
+    syncRadioGroup('#staff-msg-wa-global-handler', 'wa-global-mode', waGlobalDefaultMode);
+  }
+
+  function clearThreadDetail() {
+    selectedLogId = null;
+    selectedConversationId = null;
+    currentWaConvOverride = '';
+    if (threadEl) threadEl.innerHTML = '';
+    if (replyBody) replyBody.value = '';
+    if (threadFlow) threadFlow.hidden = true;
+    if (composeFlow) composeFlow.hidden = true;
+    if (btnComposeCancel) btnComposeCancel.hidden = true;
+    if (btnNewMessage) btnNewMessage.hidden = false;
+    if (detailPlaceholder) detailPlaceholder.hidden = false;
+    if (detailContactEl) {
+      detailContactEl.hidden = true;
+      detailContactEl.textContent = '';
+    }
+    document.querySelectorAll('.staff-msg-row').forEach((b) => b.classList.remove('is-selected'));
+    updateWaPerContactHandlerVisibility();
+  }
+
+  function updateWaPerContactHandlerVisibility() {
+    if (!waHandlerBox) return;
+    const show = activeChannel === 'whatsapp' && !!selectedConversationId;
+    waHandlerBox.classList.toggle('is-visible', show);
+  }
+
+  function applyChannelUi(ch) {
+    activeChannel = ch === 'whatsapp' ? 'whatsapp' : 'sms';
+    root.classList.toggle('staff-msg-channel-whatsapp', activeChannel === 'whatsapp');
+    root.classList.toggle('staff-msg-channel-sms', activeChannel === 'sms');
+    channelTabs.forEach((tab) => {
+      tab.classList.toggle('is-active', tab.dataset.channel === activeChannel);
+    });
+    if (replyLabel) {
+      replyLabel.textContent = activeChannel === 'whatsapp'
+        ? '{% trans "Reply (WhatsApp)" %}'
+        : '{% trans "Reply (SMS)" %}';
+    }
+    if (composeNewSend) {
+      composeNewSend.textContent = activeChannel === 'whatsapp'
+        ? '{% trans "Send WhatsApp" %}'
+        : '{% trans "Send SMS" %}';
+    }
+    updateWaPerContactHandlerVisibility();
+  }
+
+  function setActiveChannel(ch) {
+    const switching = (ch === 'whatsapp' ? 'whatsapp' : 'sms') !== activeChannel;
+    applyChannelUi(ch);
+    if (switching) {
+      clearThreadDetail();
+    }
+    if (activeChannel === 'whatsapp') {
+      loadWhatsAppThreads();
+      loadWhatsAppSettings();
+    }
+  }
+
+  function makeWaThreadButton(row) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'staff-msg-row';
+    if (row.has_unread) btn.classList.add('staff-msg-row--unread');
+    btn.dataset.conversationId = row.conversation_id;
+    btn.dataset.channel = 'whatsapp';
+    const phoneEl = document.createElement('div');
+    phoneEl.className = 'staff-msg-row-phone';
+    const line = row.contact_display_name
+      ? (row.contact_display_name + ' · ' + (row.parent_phone_e164 || ''))
+      : (row.parent_phone_e164 || '—');
+    phoneEl.appendChild(document.createTextNode(line));
+    if (row.has_unread && row.unread_count > 0) {
+      const pill = document.createElement('span');
+      pill.className = 'staff-msg-unread-pill';
+      pill.textContent = String(row.unread_count);
+      phoneEl.appendChild(document.createTextNode(' '));
+      phoneEl.appendChild(pill);
+    }
+    const preview = document.createElement('div');
+    preview.className = 'staff-msg-row-preview';
+    preview.textContent = row.preview || '';
+    const meta = document.createElement('div');
+    meta.className = 'staff-msg-row-meta';
+    meta.textContent = (row.effective_handler_mode || '') + ' · ' + formatActivity(row.last_activity_at);
+    btn.appendChild(phoneEl);
+    btn.appendChild(preview);
+    btn.appendChild(meta);
+    btn.addEventListener('click', () => selectConversation(row.conversation_id, btn));
+    return btn;
+  }
+
+  async function loadWhatsAppThreads() {
+    try {
+      const resp = await fetch(WA_API_BASE + 'threads/?recent_limit=25', { credentials: 'same-origin' });
+      const data = resp.ok ? await resp.json() : { unread_threads: [], recent_threads: [] };
+      if (waUnreadList) {
+        waUnreadList.innerHTML = '';
+        const unread = data.unread_threads || [];
+        if (unread.length === 0) {
+          if (waUnreadEmpty) waUnreadEmpty.hidden = false;
+        } else {
+          if (waUnreadEmpty) waUnreadEmpty.hidden = true;
+          unread.forEach((row) => waUnreadList.appendChild(makeWaThreadButton(row)));
+        }
+      }
+      if (waRecentList) {
+        waRecentList.innerHTML = '';
+        const recent = data.recent_threads || [];
+        if (recent.length === 0) {
+          if (waRecentEmpty) waRecentEmpty.hidden = false;
+        } else {
+          if (waRecentEmpty) waRecentEmpty.hidden = true;
+          recent.forEach((row) => waRecentList.appendChild(makeWaThreadButton(row)));
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function loadWhatsAppSettings() {
+    try {
+      const resp = await fetch(WA_API_BASE + 'settings/', { credentials: 'same-origin' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      waGlobalDefaultMode = normalizeWaMode(data.default_handler_mode || 'muse');
+      bindWaGlobalHandler();
+      if (selectedConversationId) {
+        bindWaConvHandler(currentWaConvOverride || waGlobalDefaultMode);
+        updateWaHandlerHint();
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function saveWhatsAppGlobalMode(mode) {
+    const m = (mode || 'muse').toLowerCase();
+    try {
+      const resp = await fetch(WA_API_BASE + 'settings/', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+        body: JSON.stringify({ default_handler_mode: m }),
+      });
+      if (resp.ok) {
+        waGlobalDefaultMode = normalizeWaMode(m);
+        bindWaGlobalHandler();
+        if (selectedConversationId && !currentWaConvOverride) {
+          bindWaConvHandler(waGlobalDefaultMode);
+          updateWaHandlerHint();
+        }
+      }
+      setStatus(waSettingsStatus, resp.ok ? '{% trans "Saved." %}' : '{% trans "Save failed." %}', resp.ok ? 'ok' : 'error');
+    } catch (e) {
+      setStatus(waSettingsStatus, '{% trans "Save failed." %}', 'error');
+    }
+  }
+
+  function bindWaConvHandler(effectiveMode) {
+    syncRadioGroup(
+      '#staff-msg-wa-conv-handler',
+      'wa-conv-mode',
+      effectiveMode || waGlobalDefaultMode || 'muse',
+    );
+  }
+
+  function updateWaHandlerHint() {
+    if (!waHandlerHint) return;
+    if (currentWaConvOverride) {
+      waHandlerHint.textContent = '{% trans "Custom for this number (differs from global default)." %}';
+    } else {
+      waHandlerHint.textContent = '{% trans "Matches global default." %}';
+    }
+  }
+
+  async function patchWaConvHandler(mode) {
+    if (!selectedConversationId) return;
+    const m = (mode || '').toLowerCase();
+    const overridePayload = m === waGlobalDefaultMode ? '' : m;
+    const resp = await fetch(WA_API_BASE + 'conversations/' + selectedConversationId + '/handler/', {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+      body: JSON.stringify({ handler_mode_override: overridePayload }),
+    });
+    if (resp.ok) {
+      currentWaConvOverride = overridePayload;
+      updateWaHandlerHint();
+      await loadWhatsAppThreads();
+    }
+  }
+
+  async function selectConversation(convId, btn) {
+    if (activeChannel !== 'whatsapp') return;
+    selectedConversationId = convId;
+    selectedLogId = null;
+    highlightSelected(btn);
+    showThreadPanel();
+    setStatus(replyStatus, '{% trans "Loading…" %}', '');
+    try {
+      const resp = await fetch(WA_API_BASE + 'conversations/' + convId + '/', { credentials: 'same-origin' });
+      if (!resp.ok) throw new Error('load');
+      const data = await resp.json();
+      const conv = data.conversation || {};
+      detailPlaceholder.hidden = true;
+      threadFlow.hidden = false;
+      currentWaConvOverride = (conv.handler_mode_override || '').trim();
+      const effective = normalizeWaMode(conv.effective_handler_mode || waGlobalDefaultMode);
+      bindWaConvHandler(effective);
+      updateWaHandlerHint();
+      updateWaPerContactHandlerVisibility();
+      requestAnimationFrame(function () {
+        bindWaConvHandler(effective);
+        updateWaPerContactHandlerVisibility();
+      });
+      if (waWindowHint) {
+        waWindowHint.textContent = conv.window_open
+          ? ('{% trans "24h window open until" %} ' + formatActivity(conv.window_expires_at))
+          : '{% trans "24h window closed — template-only outbound." %}';
+      }
+      if (detailContactEl) {
+        const label = (conv.contact_display_name || conv.profile_name || '').trim();
+        detailContactEl.textContent = label ? label + ' · ' + conv.parent_phone_e164 : conv.parent_phone_e164;
+        detailContactEl.hidden = false;
+      }
+      threadEl.innerHTML = '';
+      (data.thread || []).forEach((t) => {
+        const div = document.createElement('div');
+        const inbound = t.direction === 'inbound';
+        const st = (t.status || t.delivery_status || '').toLowerCase();
+        const badDelivery = !inbound && st && (st === 'failed' || st === 'undelivered');
+        div.className = 'staff-msg-thread-item ' + (inbound ? 'staff-msg-thread-item--inbound' : 'staff-msg-thread-item--outbound');
+        div.innerHTML = '<div class="staff-msg-thread-dir"></div><div class="staff-msg-thread-body"></div>';
+        div.querySelector('.staff-msg-thread-dir').textContent =
+          (inbound ? '{% trans "Inbound" %}' : '{% trans "Outbound" %}') + ' · ' + (t.sent_by || '') + ' · ' + formatActivity(t.created_at);
+        div.querySelector('.staff-msg-thread-body').textContent = t.body || '';
+        threadEl.appendChild(div);
+      });
+      setStatus(replyStatus, '', '');
+      replyBody.value = '';
+      await loadWhatsAppThreads();
+    } catch (e) {
+      setStatus(replyStatus, '{% trans "Failed to load thread." %}', 'error');
+    }
+  }
+
   async function loadAllLists() {
     teacherNextRecentOffset = 0;
     try {
@@ -756,6 +1169,9 @@
         loadTeacherThreads(0, false),
         loadDeliveryIssues(),
       ]);
+      if (activeChannel === 'whatsapp') {
+        await loadWhatsAppThreads();
+      }
     } catch (e) {
       console.error(e);
     }
@@ -773,8 +1189,36 @@
   }
 
   async function sendReply() {
-    if (!selectedLogId) return;
     const message = (replyBody.value || '').trim();
+    if (activeChannel === 'whatsapp') {
+      if (!selectedConversationId) return;
+      if (!message) {
+        setStatus(replyStatus, '{% trans "Enter a message." %}', 'error');
+        return;
+      }
+      replySend.disabled = true;
+      try {
+        const resp = await fetch(WA_API_BASE + 'send/', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+          body: JSON.stringify({ mode: 'reply', conversation_id: selectedConversationId, message: message }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          setStatus(replyStatus, data.detail || '{% trans "Send failed." %}', 'error');
+        } else {
+          setStatus(replyStatus, '{% trans "Sent." %}', 'ok');
+          replyBody.value = '';
+          await selectConversation(selectedConversationId, null);
+        }
+      } catch (e) {
+        setStatus(replyStatus, '{% trans "Send failed." %}', 'error');
+      }
+      replySend.disabled = false;
+      return;
+    }
+    if (!selectedLogId) return;
     if (!message) {
       setStatus(replyStatus, '{% trans "Enter a message." %}', 'error');
       return;
@@ -947,8 +1391,9 @@
     }
     composeNewSend.disabled = true;
     setStatus(composeNewStatus, '{% trans "Sending…" %}', '');
+    const sendUrl = activeChannel === 'whatsapp' ? (WA_API_BASE + 'send/') : (API_BASE + 'send/');
     try {
-      const resp = await fetch(API_BASE + 'send/', {
+      const resp = await fetch(sendUrl, {
         method: 'POST',
         credentials: 'same-origin',
         headers: {
@@ -994,14 +1439,40 @@
     }
   });
   if (teacherLoadMore) teacherLoadMore.addEventListener('click', loadMoreTeacherRecent);
+  channelTabs.forEach((tab) => {
+    tab.addEventListener('click', function () {
+      if (tab.disabled || tab.dataset.channel === 'email') return;
+      setActiveChannel(tab.dataset.channel || 'sms');
+    });
+  });
+  document.querySelectorAll('input[name="wa-global-mode"]').forEach((el) => {
+    el.addEventListener('change', function () {
+      if (el.checked) saveWhatsAppGlobalMode(el.value);
+    });
+  });
+  document.querySelectorAll('input[name="wa-conv-mode"]').forEach((el) => {
+    el.addEventListener('change', function () {
+      if (el.checked) patchWaConvHandler(el.value);
+    });
+  });
 
-  loadAllLists().then(() => {
-    if (initialLogId) {
+  (async function initStaffInbox() {
+    applyChannelUi(initialChannel === 'whatsapp' ? 'whatsapp' : 'sms');
+    if (activeChannel === 'whatsapp') {
+      clearThreadDetail();
+      await loadWhatsAppSettings();
+    }
+    await loadAllLists();
+    if (initialChannel === 'whatsapp' && initialConversation) {
+      await selectConversation(initialConversation, null);
+    } else if (initialChannel === 'whatsapp') {
+      clearThreadDetail();
+    } else if (initialLogId) {
       const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(initialLogId) : initialLogId.replace(/"/g, '');
       const pre = document.querySelector('.staff-msg-row[data-log-id="' + esc + '"]');
-      selectLog(initialLogId, pre || null);
+      await selectLog(initialLogId, pre || null);
     }
-  });
+  })();
 })();
 </script>
 {% endblock %}

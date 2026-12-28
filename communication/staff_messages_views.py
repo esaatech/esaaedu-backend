@@ -90,6 +90,8 @@ class StaffMessagesInboxPageView(TemplateView):
         ctx = super().get_context_data(**kwargs)
         ctx["initial_log_id"] = (self.request.GET.get("log") or "").strip()
         ctx["initial_bucket"] = (self.request.GET.get("bucket") or "").strip()
+        ctx["initial_channel"] = (self.request.GET.get("channel") or "sms").strip().lower()
+        ctx["initial_conversation_id"] = (self.request.GET.get("conversation") or "").strip()
         return ctx
 
 

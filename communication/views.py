@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from communication.models import MessageTemplate, SmsRoutingLog
 from communication.services.inbound_processing import process_inbound_sms_routing
 from communication.services.outbound import send_teacher_sms_to_student
+from communication.services.whatsapp_outbound import send_teacher_whatsapp_to_student
 from communication.services.phone import normalize_to_e164
 from communication.services.teacher_outbound_thread import (
     mark_teacher_sms_thread_inbound_read,
@@ -199,6 +200,107 @@ class TeacherSmsSendView(APIView):
                 "id": str(log.id),
                 "twilio_message_sid": log.twilio_message_sid,
                 "student_phone": log.student_phone,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class TeacherWhatsappSendView(APIView):
+    """POST JSON — same shape as teacher SMS send; uses academy WhatsApp sender."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        if not user.is_teacher:
+            return Response(
+                {"error": "Only teachers can send WhatsApp"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        student_user_id = request.data.get("student_user_id")
+        message = (request.data.get("message") or "").strip()
+        raw_course_id = request.data.get("course_id")
+        raw_class_id = request.data.get("class_id")
+        raw_target_phone = (request.data.get("target_phone") or "").strip()
+        has_course = raw_course_id not in (None, "")
+        has_class = raw_class_id not in (None, "")
+
+        if not student_user_id or not message:
+            return Response(
+                {"error": "student_user_id and message are required"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            student_pk = int(student_user_id)
+        except (TypeError, ValueError):
+            return Response(
+                {"error": "student_user_id must be an integer"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        student = get_object_or_404(User, pk=student_pk, role=User.Role.STUDENT)
+        course_arg = None
+        course_class = None
+
+        if has_course and has_class:
+            try:
+                cuid = uuid.UUID(str(raw_course_id))
+                clid = uuid.UUID(str(raw_class_id))
+            except (ValueError, TypeError):
+                return Response(
+                    {"error": "course_id and class_id must be UUIDs"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            course_arg = _course_for_teacher_or_404(user, cuid)
+            course_class = _class_for_teacher_or_404(user, clid)
+            if course_class.course_id != course_arg.id:
+                return Response(
+                    {"error": "class_id does not belong to the given course_id"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        elif has_class:
+            try:
+                clid = uuid.UUID(str(raw_class_id))
+            except (ValueError, TypeError):
+                return Response(
+                    {"error": "class_id must be a UUID"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            course_class = _class_for_teacher_or_404(user, clid)
+            course_arg = course_class.course
+        elif has_course:
+            try:
+                cuid = uuid.UUID(str(raw_course_id))
+            except (ValueError, TypeError):
+                return Response(
+                    {"error": "course_id must be a UUID"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            course_arg = _course_for_teacher_or_404(user, cuid)
+
+        try:
+            msg = send_teacher_whatsapp_to_student(
+                teacher=user,
+                student=student,
+                message_body=message,
+                course=course_arg,
+                course_class=course_class,
+                target_phone=raw_target_phone or None,
+            )
+        except PermissionError as e:
+            return Response({"error": str(e)}, status=status.HTTP_403_FORBIDDEN)
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except TwilioNotConfiguredError as e:
+            return Response({"error": str(e)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        return Response(
+            {
+                "id": str(msg.id),
+                "twilio_message_sid": msg.twilio_message_sid,
+                "conversation_id": str(msg.conversation_id),
             },
             status=status.HTTP_201_CREATED,
         )

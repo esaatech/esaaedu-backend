@@ -70,7 +70,9 @@ urlpatterns = [
     path("api/lead-magnet/", include('lead_magnet.urls')),
     path("api/communication/", include("communication.urls")),
     path("api/communication/staff/messages/", include("communication.staff_urls")),
+    path("api/communication/staff/whatsapp/", include("communication.staff_whatsapp_urls")),
     path("api/webhooks/", include("communication.webhook_urls")),
+    path("api/bridge/", include("communication.bridge_urls")),
     path(
         "api/public/flask-app/<str:public_handle>/<str:flask_slug>/",
         student_views.PublicFlaskAppView.as_view(),

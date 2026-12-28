@@ -4,7 +4,14 @@ from django.contrib import admin
 from django import forms
 from django.utils.html import format_html
 
-from communication.models import MessageTemplate, SmsRoutingLog
+from communication.models import (
+    MessageTemplate,
+    SmsRoutingLog,
+    WhatsAppContentTemplate,
+    WhatsAppConversation,
+    WhatsAppMessage,
+    WhatsAppMessagingSettings,
+)
 from communication.services.inbound_processing import process_inbound_sms_routing
 from communication.services.staff_sms_ui import mark_admin_queue_inbound_read
 
@@ -105,3 +112,48 @@ class SmsRoutingLogAdmin(admin.ModelAdmin):
         if object_id is not None and request.method == "GET":
             mark_admin_queue_inbound_read(unquote(object_id))
         return super().changeform_view(request, object_id, form_url, extra_context)
+
+
+@admin.register(WhatsAppMessagingSettings)
+class WhatsAppMessagingSettingsAdmin(admin.ModelAdmin):
+    list_display = ("default_handler_mode", "updated_at")
+
+    def has_add_permission(self, request):
+        return not WhatsAppMessagingSettings.objects.exists()
+
+
+@admin.register(WhatsAppConversation)
+class WhatsAppConversationAdmin(admin.ModelAdmin):
+    list_display = (
+        "parent_phone_e164",
+        "profile_name",
+        "handler_mode_override",
+        "status",
+        "last_inbound_at",
+        "opted_out_at",
+    )
+    search_fields = ("parent_phone_e164", "profile_name")
+    list_filter = ("status", "handler_mode_override")
+    raw_id_fields = ("student",)
+
+
+@admin.register(WhatsAppMessage)
+class WhatsAppMessageAdmin(admin.ModelAdmin):
+    list_display = (
+        "created_at",
+        "direction",
+        "sent_by",
+        "status",
+        "conversation",
+        "twilio_message_sid",
+    )
+    list_filter = ("direction", "sent_by", "status")
+    search_fields = ("twilio_message_sid", "body")
+    raw_id_fields = ("conversation", "teacher", "course", "course_class", "in_reply_to")
+
+
+@admin.register(WhatsAppContentTemplate)
+class WhatsAppContentTemplateAdmin(admin.ModelAdmin):
+    list_display = ("name", "label", "content_sid", "is_active")
+    list_filter = ("is_active",)
+    search_fields = ("name", "content_sid", "label")

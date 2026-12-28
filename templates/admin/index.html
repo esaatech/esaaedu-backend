@@ -625,6 +625,23 @@
       <div class="admin-snapshot-card-scroll">
         <div class="admin-payment-section">
           {% if snapshot.staff_messages_inbox_url %}
+          <h4 class="admin-timetable-section-title">
+            <a class="admin-messages-inbox-link" href="{{ snapshot.staff_messages_inbox_url }}?channel=whatsapp">{% trans "WhatsApp" %}</a>
+            <span class="admin-messages-head-value" style="margin-left:8px;">{{ snapshot.whatsapp_message_count }}</span>
+          </h4>
+          {% else %}
+          <h4 class="admin-timetable-section-title">{% trans "WhatsApp" %} ({{ snapshot.whatsapp_message_count }})</h4>
+          {% endif %}
+          {% for item in snapshot.whatsapp_message_items %}
+          <div class="admin-payment-list-row">
+            {% if item.inbox_url %}<a href="{{ item.inbox_url }}">{% endif %}
+            {% if item.label %}{{ item.label }}{% endif %}{% if item.detail %} — {{ item.detail }}{% endif %}
+            {% if item.inbox_url %}</a>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        <div class="admin-payment-section">
+          {% if snapshot.staff_messages_inbox_url %}
           <h4 class="admin-timetable-section-title"><a class="admin-messages-inbox-link" href="{{ snapshot.staff_messages_inbox_url }}?bucket=admin">{% trans "Admin SMS" %}</a></h4>
           {% else %}
           <h4 class="admin-timetable-section-title">{% trans "Admin SMS" %}</h4>

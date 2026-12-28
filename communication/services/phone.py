@@ -60,3 +60,16 @@ def phone_match_candidates(phone: str) -> frozenset[str]:
         except ValueError:
             pass
     return frozenset(x for x in cands if x)
+
+
+def strip_whatsapp_prefix(address: str) -> str:
+    """Twilio WhatsApp addresses use whatsapp:+1…. Return E.164 without the prefix."""
+    raw = (address or "").strip()
+    if raw.lower().startswith("whatsapp:"):
+        raw = raw.split(":", 1)[1].strip()
+    return raw
+
+
+def normalize_whatsapp_address(address: str, default_country_code: str = "1") -> str:
+    """Normalize Twilio From/To for WhatsApp to E.164 (no whatsapp: prefix)."""
+    return normalize_to_e164(strip_whatsapp_prefix(address), default_country_code=default_country_code)

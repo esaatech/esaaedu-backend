@@ -13,6 +13,8 @@ from django.utils import timezone
 from billings.models import Payment, Subscribers
 from communication.models import SmsRoutingLog
 from communication.services.staff_sms_ui import admin_queue_inbound_queryset
+from communication.services.staff_whatsapp_ui import whatsapp_unread_count
+from communication.models import WhatsAppConversation
 from courses.models import ClassEvent, ClassSession
 from settings.models import get_calendar_timezone_fallback_detail
 from student.models import EnrolledCourse, Message
@@ -58,6 +60,30 @@ def _truncate_message_preview(text: str, max_len: int = _MESSAGE_PREVIEW_CHARS) 
     if len(t) <= max_len:
         return t
     return f"{t[: max_len - 1]}…"
+
+
+def _staff_whatsapp_inbox_url(*, conversation_id: str) -> str:
+    try:
+        base = reverse("staff-messages-inbox")
+    except NoReverseMatch:
+        return ""
+    return f"{base}?{urlencode({'channel': 'whatsapp', 'conversation': conversation_id})}"
+
+
+def _whatsapp_preview_items(*, limit: int = _MESSAGE_CARD_PREVIEW_LIMIT) -> list[dict]:
+    rows: list[dict] = []
+    for conv in WhatsAppConversation.objects.order_by("-last_inbound_at", "-updated_at")[:limit]:
+        latest = conv.messages.order_by("-created_at").first()
+        item = {
+            "label": conv.parent_phone_e164 or "—",
+            "detail": _truncate_message_preview(latest.body if latest else ""),
+            "conversation_id": str(conv.pk),
+        }
+        url = _staff_whatsapp_inbox_url(conversation_id=str(conv.pk))
+        if url:
+            item["inbox_url"] = url
+        rows.append(item)
+    return rows
 
 
 def _staff_sms_inbox_url(*, bucket: str, log_id: str) -> str:
@@ -587,6 +613,7 @@ def admin_dashboard_snapshot(context):
     )
 
     admin_message_count = admin_sms_base.filter(read_at__isnull=True).count()
+    whatsapp_message_count = whatsapp_unread_count()
     teacher_message_count = teacher_sms_base.filter(read_at__isnull=True).count()
     student_message_count = student_msg_base.filter(read_at__isnull=True).count()
     parent_message_count = parent_msg_base.filter(read_at__isnull=True).count()
@@ -597,6 +624,7 @@ def admin_dashboard_snapshot(context):
         staff_messages_inbox_url = ""
 
     admin_message_items = _sms_routing_preview_items(admin_sms_base, bucket="admin")
+    whatsapp_message_items = _whatsapp_preview_items()
     teacher_message_items = _sms_routing_preview_items(teacher_sms_base, bucket="teacher")
     student_message_items = _inapp_message_preview_items(student_msg_base)
     parent_message_items = _inapp_message_preview_items(parent_msg_base)
@@ -643,6 +671,8 @@ def admin_dashboard_snapshot(context):
         "new_users_this_week": new_users_this_week,
         "active_classes_next_7_days": active_classes,
         "admin_message_count": admin_message_count,
+        "whatsapp_message_count": whatsapp_message_count,
+        "whatsapp_message_items": whatsapp_message_items,
         "teacher_message_count": teacher_message_count,
         "student_message_count": student_message_count,
         "parent_message_count": parent_message_count,

@@ -509,6 +509,17 @@ COMMUNICATION_SMS_REPLY_MAX_AGE_SECONDS = config(
     cast=int,
 )
 
+# Twilio WhatsApp (SBTY Academy sender — separate webhook from SMS)
+TWILIO_WHATSAPP_FROM = config("TWILIO_WHATSAPP_FROM", default="")
+# Muse bridge API (Bearer token); optional previous key during rotation
+SBTY_BRIDGE_API_KEY = config("SBTY_BRIDGE_API_KEY", default="")
+SBTY_BRIDGE_API_KEY_PREVIOUS = config("SBTY_BRIDGE_API_KEY_PREVIOUS", default="")
+SBTY_BRIDGE_RATE_LIMIT_PER_MINUTE = config(
+    "SBTY_BRIDGE_RATE_LIMIT_PER_MINUTE", default=60, cast=int
+)
+# Public base URL for outbound StatusCallback (e.g. https://api.example.com)
+TWILIO_WEBHOOK_PUBLIC_BASE_URL = config("TWILIO_WEBHOOK_PUBLIC_BASE_URL", default="")
+
 # TutorX assignment auto-grade. Empty CLOUD_TASKS_QUEUE keeps grading inline (local dev).
 # Production sets the queue and the worker URL, then Cloud Tasks calls that URL.
 CLOUD_TASKS_PROJECT = config('CLOUD_TASKS_PROJECT', default='')
