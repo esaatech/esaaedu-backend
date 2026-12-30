@@ -443,11 +443,19 @@ class WhatsAppContentTemplate(models.Model):
     """Registry: template_name → Twilio Content SID (Meta-approved)."""
 
     name = models.SlugField(max_length=80, unique=True)
-    content_sid = models.CharField(max_length=34)
+    content_sid = models.CharField(max_length=34, blank=True, default="")
     variables = models.JSONField(
         default=list,
         blank=True,
-        help_text='Ordered variable names for ContentVariables, e.g. ["1","2"].',
+        help_text=(
+            'Twilio ContentVariables mapping, e.g. '
+            '[{"key":"1","source":"student_name"},{"key":"2","source":"course_title"}].'
+        ),
+    )
+    body_template = models.TextField(
+        blank=True,
+        default="",
+        help_text="Approved WhatsApp body with {{1}} / {{2}} placeholders, used for teacher preview.",
     )
     label = models.CharField(max_length=200, blank=True, default="")
     is_active = models.BooleanField(default=True)

@@ -508,6 +508,13 @@ COMMUNICATION_SMS_REPLY_MAX_AGE_SECONDS = config(
     default=3600,
     cast=int,
 )
+# Inbound WhatsApp reply correlation: only teacher outbounds newer than (inbound_time - N seconds)
+# qualify; 0 = no time limit. Default matches the WhatsApp 24-hour session window.
+COMMUNICATION_WHATSAPP_REPLY_MAX_AGE_SECONDS = config(
+    "COMMUNICATION_WHATSAPP_REPLY_MAX_AGE_SECONDS",
+    default=86400,
+    cast=int,
+)
 
 # Twilio WhatsApp (SBTY Academy sender — separate webhook from SMS)
 TWILIO_WHATSAPP_FROM = config("TWILIO_WHATSAPP_FROM", default="")

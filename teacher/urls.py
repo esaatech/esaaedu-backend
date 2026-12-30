@@ -5,7 +5,10 @@ from communication.views import (
     TeacherSmsInboundUnreadCountView,
     TeacherSmsSendView,
     TeacherWhatsappSendView,
+    TeacherWhatsappTemplateListView,
+    TeacherWhatsappWindowView,
     TeacherSmsUnreadCountView,
+    TeacherWhatsappUnreadCountView,
     TeacherStudentOutboundThreadMarkReadView,
     TeacherStudentOutboundThreadView,
 )
@@ -154,9 +157,24 @@ urlpatterns = [
     path('sms/send/', TeacherSmsSendView.as_view(), name='teacher_sms_send'),
     path('whatsapp/send/', TeacherWhatsappSendView.as_view(), name='teacher_whatsapp_send'),
     path(
+        'whatsapp/templates/',
+        TeacherWhatsappTemplateListView.as_view(),
+        name='teacher_whatsapp_templates',
+    ),
+    path(
+        'whatsapp/window/',
+        TeacherWhatsappWindowView.as_view(),
+        name='teacher_whatsapp_window',
+    ),
+    path(
         'sms/unread-count/',
         TeacherSmsUnreadCountView.as_view(),
         name='teacher_sms_unread_count',
+    ),
+    path(
+        'whatsapp/unread-count/',
+        TeacherWhatsappUnreadCountView.as_view(),
+        name='teacher_whatsapp_unread_count',
     ),
     path(
         'sms/inbound/unread-count/',

@@ -15,7 +15,15 @@ from rest_framework.views import APIView
 from communication.models import MessageTemplate, SmsRoutingLog
 from communication.services.inbound_processing import process_inbound_sms_routing
 from communication.services.outbound import send_teacher_sms_to_student
-from communication.services.whatsapp_outbound import send_teacher_whatsapp_to_student
+from communication.services.whatsapp_outbound import (
+    WindowClosedError,
+    active_teacher_whatsapp_templates,
+    content_template_preview_body,
+    parse_content_template_variables,
+    send_teacher_whatsapp_template_to_student,
+    send_teacher_whatsapp_to_student,
+    teacher_whatsapp_window_status,
+)
 from communication.services.phone import normalize_to_e164
 from communication.services.teacher_outbound_thread import (
     mark_teacher_sms_thread_inbound_read,
@@ -23,11 +31,19 @@ from communication.services.teacher_outbound_thread import (
     resolve_teacher_sms_peer_e164,
     serialize_sms_log_row,
 )
+from communication.services.teacher_outbound_whatsapp_thread import (
+    count_teacher_unread_inbound_whatsapp,
+    mark_teacher_whatsapp_thread_inbound_read,
+    queryset_teacher_whatsapp_thread,
+    resolve_teacher_whatsapp_peer_e164,
+    serialize_whatsapp_message_row,
+)
 from communication.services.twilio_delivery import apply_twilio_message_status
 from communication.services.twilio_sms import (
     TwilioNotConfiguredError,
     validate_inbound_webhook_signature,
 )
+from communication.services.whatsapp_errors import whatsapp_ops_error_response
 from courses.models import Class, Course
 from courses.permissions import user_can_access_class, user_is_course_member
 from users.models import User
@@ -205,8 +221,135 @@ class TeacherSmsSendView(APIView):
         )
 
 
+class TeacherWhatsappTemplateListView(APIView):
+    """GET — Meta-approved WhatsApp templates teachers can send."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if not user.is_teacher:
+            return Response(
+                {"error": "Only teachers can list WhatsApp templates"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        templates = []
+        for tpl in active_teacher_whatsapp_templates():
+            mapping = parse_content_template_variables(tpl.variables)
+            templates.append(
+                {
+                    "slug": tpl.name,
+                    "label": tpl.label or tpl.name,
+                    "body_template": content_template_preview_body(tpl),
+                    "subject_template": None,
+                    "variables": [item["source"] for item in mapping],
+                }
+            )
+        return Response({"channel": "whatsapp", "templates": templates})
+
+
+def _teacher_whatsapp_send_context(user, data):
+    """Parse student/course/class/phone for teacher WhatsApp send and window checks."""
+    student_user_id = data.get("student_user_id")
+    raw_course_id = data.get("course_id")
+    raw_class_id = data.get("class_id")
+    raw_target_phone = (data.get("target_phone") or "").strip()
+    has_course = raw_course_id not in (None, "")
+    has_class = raw_class_id not in (None, "")
+
+    if not student_user_id:
+        return None, Response(
+            {"error": "student_user_id is required"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        student_pk = int(student_user_id)
+    except (TypeError, ValueError):
+        return None, Response(
+            {"error": "student_user_id must be an integer"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    student = get_object_or_404(User, pk=student_pk, role=User.Role.STUDENT)
+    course_arg = None
+    course_class = None
+
+    if has_course and has_class:
+        try:
+            cuid = uuid.UUID(str(raw_course_id))
+            clid = uuid.UUID(str(raw_class_id))
+        except (ValueError, TypeError):
+            return None, Response(
+                {"error": "course_id and class_id must be UUIDs"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        course_arg = _course_for_teacher_or_404(user, cuid)
+        course_class = _class_for_teacher_or_404(user, clid)
+        if course_class.course_id != course_arg.id:
+            return None, Response(
+                {"error": "class_id does not belong to the given course_id"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    elif has_class:
+        try:
+            clid = uuid.UUID(str(raw_class_id))
+        except (ValueError, TypeError):
+            return None, Response(
+                {"error": "class_id must be a UUID"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        course_class = _class_for_teacher_or_404(user, clid)
+        course_arg = course_class.course
+    elif has_course:
+        try:
+            cuid = uuid.UUID(str(raw_course_id))
+        except (ValueError, TypeError):
+            return None, Response(
+                {"error": "course_id must be a UUID"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        course_arg = _course_for_teacher_or_404(user, cuid)
+
+    return {
+        "student": student,
+        "course": course_arg,
+        "course_class": course_class,
+        "target_phone": raw_target_phone or None,
+    }, None
+
+
+class TeacherWhatsappWindowView(APIView):
+    """GET — whether free-form WhatsApp is open for this student phone."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if not user.is_teacher:
+            return Response(
+                {"error": "Only teachers can check the WhatsApp window"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        ctx, err = _teacher_whatsapp_send_context(user, request.query_params)
+        if err is not None:
+            return err
+        try:
+            payload = teacher_whatsapp_window_status(
+                teacher=user,
+                student=ctx["student"],
+                course=ctx["course"],
+                course_class=ctx["course_class"],
+                target_phone=ctx["target_phone"],
+            )
+        except PermissionError as e:
+            return Response({"error": str(e)}, status=status.HTTP_403_FORBIDDEN)
+        except ValueError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(payload)
+
+
 class TeacherWhatsappSendView(APIView):
-    """POST JSON — same shape as teacher SMS send; uses academy WhatsApp sender."""
+    """POST JSON — free-form message or Meta-approved template_name."""
 
     permission_classes = [IsAuthenticated]
 
@@ -218,83 +361,71 @@ class TeacherWhatsappSendView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        student_user_id = request.data.get("student_user_id")
         message = (request.data.get("message") or "").strip()
-        raw_course_id = request.data.get("course_id")
-        raw_class_id = request.data.get("class_id")
-        raw_target_phone = (request.data.get("target_phone") or "").strip()
-        has_course = raw_course_id not in (None, "")
-        has_class = raw_class_id not in (None, "")
+        template_name = (request.data.get("template_name") or "").strip()
 
-        if not student_user_id or not message:
+        if not message and not template_name:
             return Response(
-                {"error": "student_user_id and message are required"},
+                {"error": "message or template_name is required"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        try:
-            student_pk = int(student_user_id)
-        except (TypeError, ValueError):
-            return Response(
-                {"error": "student_user_id must be an integer"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        student = get_object_or_404(User, pk=student_pk, role=User.Role.STUDENT)
-        course_arg = None
-        course_class = None
-
-        if has_course and has_class:
-            try:
-                cuid = uuid.UUID(str(raw_course_id))
-                clid = uuid.UUID(str(raw_class_id))
-            except (ValueError, TypeError):
-                return Response(
-                    {"error": "course_id and class_id must be UUIDs"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            course_arg = _course_for_teacher_or_404(user, cuid)
-            course_class = _class_for_teacher_or_404(user, clid)
-            if course_class.course_id != course_arg.id:
-                return Response(
-                    {"error": "class_id does not belong to the given course_id"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-        elif has_class:
-            try:
-                clid = uuid.UUID(str(raw_class_id))
-            except (ValueError, TypeError):
-                return Response(
-                    {"error": "class_id must be a UUID"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            course_class = _class_for_teacher_or_404(user, clid)
-            course_arg = course_class.course
-        elif has_course:
-            try:
-                cuid = uuid.UUID(str(raw_course_id))
-            except (ValueError, TypeError):
-                return Response(
-                    {"error": "course_id must be a UUID"},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            course_arg = _course_for_teacher_or_404(user, cuid)
+        ctx, err = _teacher_whatsapp_send_context(user, request.data)
+        if err is not None:
+            return err
 
         try:
-            msg = send_teacher_whatsapp_to_student(
-                teacher=user,
-                student=student,
-                message_body=message,
-                course=course_arg,
-                course_class=course_class,
-                target_phone=raw_target_phone or None,
-            )
+            if template_name:
+                msg = send_teacher_whatsapp_template_to_student(
+                    teacher=user,
+                    student=ctx["student"],
+                    template_name=template_name,
+                    course=ctx["course"],
+                    course_class=ctx["course_class"],
+                    target_phone=ctx["target_phone"],
+                )
+            else:
+                msg = send_teacher_whatsapp_to_student(
+                    teacher=user,
+                    student=ctx["student"],
+                    message_body=message,
+                    course=ctx["course"],
+                    course_class=ctx["course_class"],
+                    target_phone=ctx["target_phone"],
+                )
         except PermissionError as e:
             return Response({"error": str(e)}, status=status.HTTP_403_FORBIDDEN)
+        except WindowClosedError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except ValueError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except TwilioNotConfiguredError as e:
-            return Response({"error": str(e)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            return whatsapp_ops_error_response(
+                error_code="whatsapp_twilio_not_configured",
+                log_message=str(e),
+                user=user,
+                endpoint="/api/teacher/whatsapp/send/",
+            )
+        except Exception as e:
+            from twilio.base.exceptions import TwilioRestException
+
+            if isinstance(e, TwilioRestException):
+                logger.exception("Twilio WhatsApp send failed")
+                return whatsapp_ops_error_response(
+                    error_code="whatsapp_twilio_send_failed",
+                    log_message=str(e),
+                    user=user,
+                    endpoint="/api/teacher/whatsapp/send/",
+                    http_status=status.HTTP_400_BAD_REQUEST,
+                )
+            logger.exception("Teacher WhatsApp send failed")
+            return whatsapp_ops_error_response(
+                error_code="whatsapp_send_failed",
+                log_message=str(e),
+                user=user,
+                endpoint="/api/teacher/whatsapp/send/",
+                http_status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
         return Response(
             {
@@ -358,6 +489,30 @@ class TeacherSmsInboundUnreadCountView(APIView):
             )
         n = count_teacher_unread_inbound_sms(teacher_user=user)
         return Response({"unread_inbound_sms_count": n})
+
+
+class TeacherWhatsappUnreadCountView(APIView):
+    """
+    GET — same response shape as teacher SMS unread-count.
+    Counts inbound WhatsApp rows routed to this teacher with read_at unset.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if not user.is_teacher:
+            return Response(
+                {"error": "Only teachers can access this endpoint"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        n = count_teacher_unread_inbound_whatsapp(teacher_user=user)
+        return Response(
+            {
+                "total_unread": n,
+                "by_recipient_type": {"parent": 0, "student": 0},
+            }
+        )
 
 
 class TeacherSmsInboundMarkReadView(APIView):
@@ -468,6 +623,75 @@ def _parse_teacher_student_sms_context(
     return student, sp, tw, course_filter_uuid
 
 
+def _parse_teacher_student_whatsapp_context(
+    *,
+    user,
+    student_id: int,
+    params,
+):
+    """
+    Resolve course/class + peer phone for WhatsApp outbound-thread endpoints.
+    Returns (student, student_phone_e164, course_filter_uuid_or_none).
+    """
+    student = get_object_or_404(User, pk=student_id, role=User.Role.STUDENT)
+
+    def _get(key):
+        return params.get(key)
+
+    raw_course_id = _get("course_id")
+    raw_class_id = _get("class_id")
+    has_course = raw_course_id not in (None, "")
+    has_class = raw_class_id not in (None, "")
+
+    course_arg = None
+    course_class = None
+
+    if has_course and has_class:
+        try:
+            cuid = uuid.UUID(str(raw_course_id))
+            clid = uuid.UUID(str(raw_class_id))
+        except (ValueError, TypeError) as e:
+            raise ValueError("course_id and class_id must be UUIDs") from e
+        course_arg = _course_for_teacher_or_404(user, cuid)
+        course_class = _class_for_teacher_or_404(user, clid)
+        if course_class.course_id != course_arg.id:
+            raise ValueError("class_id does not belong to the given course_id")
+    elif has_class:
+        try:
+            clid = uuid.UUID(str(raw_class_id))
+        except (ValueError, TypeError) as e:
+            raise ValueError("class_id must be a UUID") from e
+        course_class = _class_for_teacher_or_404(user, clid)
+        course_arg = course_class.course
+    elif has_course:
+        try:
+            cuid = uuid.UUID(str(raw_course_id))
+        except (ValueError, TypeError) as e:
+            raise ValueError("course_id must be a UUID") from e
+        course_arg = _course_for_teacher_or_404(user, cuid)
+
+    recipient_type = (_get("recipient_type") or "student").lower()
+    if recipient_type not in ("parent", "student"):
+        raise ValueError("recipient_type must be parent or student")
+
+    raw_target = (_get("target_phone") or "").strip()
+
+    sp, _rc, _rcl = resolve_teacher_whatsapp_peer_e164(
+        teacher=user,
+        student=student,
+        course=course_arg,
+        course_class=course_class,
+        recipient_type=recipient_type,
+        target_phone=raw_target or None,
+    )
+
+    course_filter_uuid = None
+    if has_course:
+        course_filter_uuid = uuid.UUID(str(raw_course_id))
+
+    return student, sp, course_filter_uuid
+
+
 class TeacherStudentOutboundThreadView(APIView):
     """
     GET — chronological SMS thread for this teacher, student line, optional course filter.
@@ -485,15 +709,41 @@ class TeacherStudentOutboundThreadView(APIView):
             )
 
         channel = (request.query_params.get("channel") or "sms").lower()
-        if channel in ("email", "whatsapp"):
+        if channel == "email":
             return Response(
                 {"detail": "not_implemented", "channel": channel, "thread": []},
                 status=status.HTTP_501_NOT_IMPLEMENTED,
             )
-        if channel != "sms":
+        if channel not in ("sms", "whatsapp"):
             return Response(
                 {"error": "channel must be sms, email, or whatsapp"},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if channel == "whatsapp":
+            try:
+                _student, sp, course_filter_uuid = _parse_teacher_student_whatsapp_context(
+                    user=user,
+                    student_id=int(student_id),
+                    params=request.query_params,
+                )
+            except ValueError as e:
+                return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            except PermissionError as e:
+                return Response({"error": str(e)}, status=status.HTTP_403_FORBIDDEN)
+
+            qs = queryset_teacher_whatsapp_thread(
+                teacher=user,
+                student_phone_e164=sp,
+                course_id=course_filter_uuid,
+            )
+            rows = list(qs)
+            rows.reverse()
+            return Response(
+                {
+                    "channel": "whatsapp",
+                    "thread": [serialize_whatsapp_message_row(x) for x in rows],
+                }
             )
 
         try:
@@ -542,12 +792,12 @@ class TeacherStudentOutboundThreadMarkReadView(APIView):
             )
 
         channel = (request.data.get("channel") or request.query_params.get("channel") or "sms").lower()
-        if channel in ("email", "whatsapp"):
+        if channel == "email":
             return Response(
                 {"detail": "not_implemented", "channel": channel, "marked": 0},
                 status=status.HTTP_501_NOT_IMPLEMENTED,
             )
-        if channel != "sms":
+        if channel not in ("sms", "whatsapp"):
             return Response(
                 {"error": "channel must be sms, email, or whatsapp"},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -557,6 +807,25 @@ class TeacherStudentOutboundThreadMarkReadView(APIView):
         for key, val in request.data.items():
             if val is not None and val != "":
                 merged[key] = val
+
+        if channel == "whatsapp":
+            try:
+                _student, sp, course_filter_uuid = _parse_teacher_student_whatsapp_context(
+                    user=user,
+                    student_id=int(student_id),
+                    params=merged,
+                )
+            except ValueError as e:
+                return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            except PermissionError as e:
+                return Response({"error": str(e)}, status=status.HTTP_403_FORBIDDEN)
+
+            n = mark_teacher_whatsapp_thread_inbound_read(
+                teacher=user,
+                student_phone_e164=sp,
+                course_id=course_filter_uuid,
+            )
+            return Response({"channel": "whatsapp", "marked": n}, status=status.HTTP_200_OK)
 
         try:
             _student, sp, tw, course_filter_uuid = _parse_teacher_student_sms_context(

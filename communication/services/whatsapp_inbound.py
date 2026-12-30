@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from communication.models import WhatsAppMessage
 from communication.services.whatsapp_conversation import get_or_create_conversation, touch_inbound
+from communication.services.whatsapp_inbound_routing import route_inbound_whatsapp_to_teacher
 
 logger = logging.getLogger(__name__)
 
@@ -65,10 +66,16 @@ def store_inbound_whatsapp(
         status=WhatsAppMessage.DeliveryStatus.RECEIVED,
     )
     touch_inbound(conv)
+    try:
+        route_inbound_whatsapp_to_teacher(msg.id)
+        msg.refresh_from_db()
+    except Exception:
+        logger.exception("WhatsApp inbound teacher routing failed message_id=%s", msg.id)
     logger.info(
-        "WhatsApp inbound stored sid=%s conversation=%s",
+        "WhatsApp inbound stored sid=%s conversation=%s teacher_id=%s",
         message_sid,
         conv.pk,
+        msg.teacher_id,
     )
     return msg
 

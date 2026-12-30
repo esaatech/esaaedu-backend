@@ -76,6 +76,7 @@ class BridgeWhatsAppPendingView(BridgeRateLimitedAPIView):
         pending_q = Q(
             direction=WhatsAppMessage.Direction.INBOUND,
             handled_at__isnull=True,
+            teacher_id__isnull=True,
         )
         if since_dt:
             pending_q &= Q(created_at__gte=since_dt)

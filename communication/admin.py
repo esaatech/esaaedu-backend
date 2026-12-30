@@ -156,4 +156,4 @@ class WhatsAppMessageAdmin(admin.ModelAdmin):
 class WhatsAppContentTemplateAdmin(admin.ModelAdmin):
     list_display = ("name", "label", "content_sid", "is_active")
     list_filter = ("is_active",)
-    search_fields = ("name", "content_sid", "label")
+    search_fields = ("name", "content_sid", "label", "body_template")

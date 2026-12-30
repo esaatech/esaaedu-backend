@@ -2938,8 +2938,13 @@ def teacher_students_master(request):
             build_teacher_sms_unread_pair_counts,
             sms_unread_fields_for_enrollment,
         )
+        from communication.services.teacher_roster_whatsapp import (
+            build_teacher_whatsapp_unread_pair_counts,
+            whatsapp_unread_fields_for_enrollment,
+        )
 
         sms_pair_counts = build_teacher_sms_unread_pair_counts(request.user)
+        whatsapp_pair_counts = build_teacher_whatsapp_unread_pair_counts(request.user)
 
         students_data = []
         for enrollment in enrollments:
@@ -3025,6 +3030,17 @@ def teacher_students_master(request):
                 import traceback
                 traceback.print_exc()
                 sms_unread_fields = {"sms_unread_count": 0}
+
+            try:
+                whatsapp_unread_fields = whatsapp_unread_fields_for_enrollment(
+                    whatsapp_pair_counts,
+                    course_id=enrollment.course_id,
+                    profile=enrollment.student_profile,
+                )
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                whatsapp_unread_fields = {"whatsapp_unread_count": 0}
             
             student_data = {
                 'id': str(student_user.id),
@@ -3055,6 +3071,7 @@ def teacher_students_master(request):
                 'parent_unread_count': parent_unread_count,  # Add parent unread count
                 'student_unread_count': student_unread_count,  # Add student unread count
                 **sms_unread_fields,
+                **whatsapp_unread_fields,
             }
             students_data.append(student_data)
         
